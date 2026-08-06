@@ -6,7 +6,21 @@ import noteRoutes from './routes/note.route.js';
 import shareRoutes from './routes/share.route.js';
 import { globalLimiter } from './middleware/rate-limiter.middleware.js';
 
+import { cors } from 'hono/cors';
+
 const app = new Hono();
+
+// Enable CORS for frontend client
+app.use(
+  '*',
+  cors({
+    origin: (origin) => origin || 'http://localhost:3001',
+    credentials: true,
+    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'Authorization'],
+  })
+);
+
 app.use(compress());
 app.use('*', globalLimiter);
 

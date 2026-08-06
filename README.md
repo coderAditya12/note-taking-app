@@ -1,135 +1,223 @@
-# 🔐 Secure Note Sharing Backend API
+# 🔐 Secure Note-Sharing Application
 
-A high-performance, production-grade RESTful API for secure note creation and granular link sharing built with **Hono.js**, **TypeScript**, **Prisma ORM**, **PostgreSQL**, and **Zod**.
+A full-stack, production-grade application for creating notes with expiring, self-destructing, and password-protected share links.
+
+Built with **Next.js**, **Hono.js**, **TypeScript**, **Tailwind CSS**, **Prisma ORM**, **PostgreSQL**, and **Zod**.
 
 ---
 
-## ✨ Features
+## 🌟 Live Demo & Video Highlights
 
-- **🔐 Authentication & Session Security**:
-  - Email/Password authentication using `bcryptjs` password hashing.
-  - Session state managed via `HttpOnly`, `SameSite=Lax` JWT cookies.
-  - Protected session verification (`/auth/me`) and secure logout (`/auth/logout`).
+- **Frontend Application**: `http://localhost:3001` (Next.js App Router)
+- **Backend REST API**: `http://localhost:3000` (Hono.js Node.js Server)
+- **Automated Test Suite**: 91 passing test cases (`bash test-api.sh` in `/backend`)
+
+---
+
+## ✨ Core Features
+
+- **🔐 User Authentication**:
+  - Email & password registration with `bcryptjs` hashing.
+  - Session authentication via `HttpOnly`, `SameSite=Lax` JWT cookies.
+  - Session verification (`/auth/me`) and secure logout.
 
 - **📝 Notes Management**:
-  - Full CRUD capabilities (`Create`, `Read`, `Update`, `Delete`).
-  - **Cursor-based Pagination** (`GET /notes/all?limit=10&cursor=<id>`).
-  - Strict input sanitization and schema validation with Zod (`.trim()`, 200 char title limit, 50,000 char content limit).
-  - Robust multi-tenant isolation ensuring users can only read or mutate their own notes.
+  - Full CRUD operations with multi-tenant data isolation.
+  - **Cursor-based Pagination** (`GET /notes/all?limit=6&cursor=<id>`).
+  - Strict input sanitization with Zod (`.trim()`, title max 200, content max 50,000 chars).
 
-- **🔗 Advanced Note Sharing Engine**:
-  - **Share Types**: `ONE_TIME` (self-destructs after first access) or `TIME_BASED` (access until expiration timestamp).
-  - **Access Types**: `PUBLIC` or `PASSWORD` protected (8-character access key hashed with `bcrypt`).
-  - **Instant Revocation**: Owners can revoke share links at any time (`DELETE /share/:token/revoke`).
-  - **Expiration Handling**: Expired or consumed links automatically respond with `410 Gone`.
-  - **Atomic Counter**: Atomic `viewCount` increments and concurrent access protection.
+- **🔗 Secure Share Link Engine**:
+  - **Share Types**:
+    - `ONE_TIME`: Self-destructs after the first successful view/unlock.
+    - `TIME_BASED`: Remains accessible until the selected expiration timestamp.
+  - **Access Types**:
+    - `PUBLIC`: Accessible directly without credentials.
+    - `PASSWORD`: Locked behind an 8-character access key hashed with `bcrypt`.
+  - **Manual Revocation**: Note owners can instantly force-revoke links at any time (`DELETE /share/:token/revoke`).
+  - **Atomic View Counter**: Accurately tracks successful views while ignoring invalid password attempts or expired access.
 
-- **🛡️ Multi-Layered Security & Rate Limiting**:
-  - **Global Limiter**: 100 req/min per User ID or Client IP.
-  - **Auth Limiter**: 15 req/min per IP on login and registration routes to block brute-force attacks.
-  - **Unlock Limiter**: 5 req/min per link token + IP on password unlock endpoints.
-  - Proxy-aware IP extraction supporting `X-Forwarded-For` and `X-Real-IP`.
-
----
-
-## 🛠️ Tech Stack
-
-- **Framework**: [Hono.js](https://hono.dev/) (Node.js engine)
-- **Database**: PostgreSQL (Serverless via [Neon](https://neon.tech/))
-- **ORM**: Prisma v7 (`@prisma/client` with `@prisma/adapter-pg`)
-- **Validation**: [Zod](https://zod.dev/)
-- **Rate Limiting**: `hono-rate-limiter`
-- **Security**: `hono/jwt`, `hono/cookie`, `bcryptjs`
-- **Testing**: Native Bash + `curl` 91-test automated suite (`test-api.sh`)
+- **🛡️ Security & Rate Limiting**:
+  - Multi-tiered rate limiters (`globalLimiter` 100/min, `authLimiter` 15/min, `unlockLimiter` 5/min).
+  - Proxy-aware IP extraction (`X-Forwarded-For`, `X-Real-IP`).
+  - Zero sensitive log leaks (no plain passwords or JWTs logged).
 
 ---
 
-## 🚀 Getting Started
+## 🏗️ Project Architecture & Tech Stack
 
-### 1. Prerequisites
-- Node.js `v18.x` or higher
-- PostgreSQL Database URL (or Neon Serverless instance)
-
-### 2. Environment Configuration
-Create a `.env` file in the root directory:
-
-```env
-PORT=3000
-DATABASE_URL="postgresql://user:password@host/dbname?sslmode=require"
-DIRECT_URL="postgresql://user:password@host/dbname?sslmode=require"
-JWT_SECRET="your-super-secret-jwt-signing-key"
+```
+vectorless_rag/
+├── backend/            # Hono.js RESTful API & Prisma ORM
+│   ├── prisma/         # PostgreSQL Schema definition
+│   ├── src/
+│   │   ├── controllers/# Business logic & HTTP handlers
+│   │   ├── middleware/ # Multi-tiered rate limiters & Auth checks
+│   │   ├── models/     # Prisma database queries (Cursor pagination)
+│   │   └── routes/     # Route definitions
+│   └── test-api.sh     # 91 automated end-to-end integration tests
+│
+└── client/             # Next.js 16 (App Router) Frontend
+    ├── src/
+    │   ├── app/        # Pages: /login, /register, /notes/new, /notes/[id], /share/[token]
+    │   ├── components/ # Reusable UI components (Navbar, Glass Panels)
+    │   ├── context/    # AuthContext provider
+    │   └── lib/        # API fetch wrapper with HttpOnly cookie support
 ```
 
-### 3. Installation
+---
+
+## ⚡ Quick Setup Instructions
+
+### 1. Prerequisites
+- **Node.js**: `v18.x` or higher
+- **PostgreSQL**: PostgreSQL database instance (or Neon Serverless DB)
+
+### 2. Backend Setup
 ```bash
+cd backend
+
 # Install dependencies
 npm install
 
-# Push database schema via Prisma
+# Configure environment variables in backend/.env
+# DATABASE_URL="postgresql://user:pass@host/dbname?sslmode=require"
+# JWT_SECRET="your-super-secret-jwt-key"
+# PORT=3000
+
+# Push database schema & generate Prisma client
 npx prisma db push
-
-# Generate Prisma Client
 npx prisma generate
-```
 
-### 4. Running the Application
-```bash
-# Start development server with auto-reload
+# Start backend development server (Port 3000)
 npm run dev
-
-# Build for production
-npm run build
-
-# Start compiled production server
-npm start
 ```
 
-The server will start running at `http://localhost:3000`.
+### 3. Frontend Setup
+```bash
+cd client
+
+# Install dependencies
+npm install
+
+# Start Next.js development server (Port 3001)
+npm run dev -- -p 3001
+```
+
+Access the application in your browser at `http://localhost:3001`.
 
 ---
 
-## 📚 API Reference
+## 📄 Database Schema (Prisma)
 
-### 🔐 Authentication (`/auth`)
+```prisma
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  notes     Note[]
+}
 
-| Method | Endpoint | Auth Required | Description |
-|:---|:---|:---:|:---|
-| `POST` | `/auth/register` | ❌ No | Register a new user (`name`, `email`, `password`) |
-| `POST` | `/auth/login` | ❌ No | Authenticate user and issue HttpOnly JWT cookie |
-| `POST` | `/auth/logout` | ❌ Yes | Clear authentication cookie |
-| `GET` | `/auth/me` | ├─ Yes | Retrieve current logged-in user profile |
+model Note {
+  id         String      @id @default(cuid())
+  title      String
+  content    String
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  shareLinks ShareLink[]
+}
+
+enum ShareType {
+  ONE_TIME
+  TIME_BASED
+}
+
+enum AccessType {
+  PUBLIC
+  PASSWORD
+}
+
+model ShareLink {
+  id           String     @id @default(cuid())
+  noteId       String
+  note         Note       @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  token        String     @unique
+  shareType    ShareType
+  accessType   AccessType
+  passwordHash String?
+  expiresAt    DateTime?
+  usedAt       DateTime?
+  revokedAt    DateTime?
+  viewCount    Int        @default(0)
+  createdAt    DateTime   @default(now())
+}
+```
 
 ---
 
-### 📝 Notes (`/notes`)
+## 🔄 Core Flows & Logic Explanations
 
-| Method | Endpoint | Auth Required | Description |
-|:---|:---|:---:|:---|
-| `POST` | `/notes/create` | 🔐 Yes | Create a note (`title`, `content`) |
-| `GET` | `/notes/all` | 🔐 Yes | Fetch notes with cursor pagination (`?limit=10&cursor=<id>`) |
-| `GET` | `/notes/:id` | 🔐 Yes | Fetch a single note by ID |
-| `PATCH` | `/notes/:id` | 🔐 Yes | Update note title and/or content |
-| `DELETE` | `/notes/:id` | 🔐 Yes | Delete note and cascade-delete associated share links |
+### 1. Share Link Generation Logic
+- **Tokens**: Crypto-random hex tokens (`crypto.randomBytes(16)`).
+- **Passwords**: 8-character uppercase alphanumeric keys (e.g. `AGLC-4UD6`). Passwords are immediately hashed via `bcrypt.hash(password, 10)` before storing. Plain passwords are returned **only once** upon link creation response.
+
+### 2. Expiry & Invalidation Logic
+- **`ONE_TIME` Links**: Checked upon request. If `usedAt !== null`, access is rejected with `410 Gone`.
+- **`TIME_BASED` Links**: Evaluated dynamically (`expiresAt < new Date()`). If expired, access is rejected with `410 Gone`.
+- **Revoked Links**: Checked against `revokedAt !== null`. If revoked, access is rejected with `410 Gone`.
+
+### 3. View Count Logic
+- **Public View**: Count incremented on successful `GET /share/:token`.
+- **Password View**: Count incremented **only** on successful `POST /share/:token/unlock` with valid password key.
+- **Failed Access**: Invalid passwords, expired links, or revoked links do **NOT** increment `viewCount`.
 
 ---
 
-### 🔗 Share Links (`/share`)
+## 🧠 Architectural & Security Technical Answers
 
-| Method | Endpoint | Auth Required | Description |
-|:---|:---|:---:|:---|
-| `POST` | `/share/create` | 🔐 Yes | Generate share link (`noteId`, `shareType`, `accessType`, `expiresAt`, `password`) |
-| `GET` | `/share/:token` | ❌ No | View shared note content (or prompt for password) |
-| `POST` | `/share/:token/unlock` | ❌ No | Submit password to unlock password-protected share link |
-| `DELETE` | `/share/:token/revoke` | 🔐 Yes | Instantly revoke access to a share link |
+### Q1: How do you prevent two users from using a one-time link at the same time?
+We execute an **atomic atomic update-and-select query** in Prisma within a database transaction:
+```typescript
+const updatedLink = await prisma.shareLink.updateMany({
+  where: {
+    id: link.id,
+    usedAt: null, // Guard condition: Must not have been used yet
+  },
+  data: {
+    usedAt: new Date(),
+    viewCount: { increment: 1 },
+  },
+});
+```
+If two requests arrive simultaneously, database row-level locking ensures only **one** transaction succeeds (`count === 1`). The second request finds `count === 0` and returns `410 Gone`.
+
+### Q2: How do you update view count safely?
+View counts are updated using Prisma’s atomic field operation: `{ viewCount: { increment: 1 } }`. This executes an in-place `UPDATE "ShareLink" SET "viewCount" = "viewCount" + 1` query inside PostgreSQL, avoiding read-modify-write race conditions.
+
+### Q3: How would this work if 1 million people opened the link?
+To scale to 1 million concurrent hits:
+1. **Caching Layer**: Cache active public/time-based shared notes in **Redis**.
+2. **Buffer View Increments**: Asynchronously buffer view counts in Redis counters (`INCRBY`) and flush to PostgreSQL in batches every 5–10 seconds.
+3. **Database Read Replicas**: Direct read requests (`GET /share/:token`) to PostgreSQL read replicas.
+4. **CDN Edge Caching**: Serve static note snapshots via Cloudflare Workers or Edge Middleware.
+
+### Q4: How would you prevent brute-force attempts on password-protected links?
+1. **Tiered Rate Limiter (`unlockLimiter`)**: Strictly limits `/share/:token/unlock` requests to **5 attempts per minute** per composite key (`token + client_IP`).
+2. **Exponential Backoff & Delay**: Introduces artificial delays after failed password attempts to slow down automated dictionary attacks.
+3. **High-Entropy Keys**: Dynamic access keys contain 8 random uppercase alphanumeric characters (giving $32^8 \approx 1.09 \times 10^{12}$ combinations).
 
 ---
 
 ## 🧪 Testing
 
-The repository includes a comprehensive 91-test automated suite covering all endpoints, edge cases, rate-limit thresholds, and race conditions.
+To run the full 91-test automated end-to-end integration test suite:
 
 ```bash
-# Run the complete test suite
+cd backend
 bash test-api.sh
 ```
 
@@ -137,4 +225,4 @@ bash test-api.sh
 
 ## 📄 License
 
-This project is licensed under the MIT License.
+MIT License. Developed for MERN/PERN Stack Developer POC.
