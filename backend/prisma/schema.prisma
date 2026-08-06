@@ -1,0 +1,61 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  notes     Note[]
+  createdAt DateTime @default(now())
+
+  @@map("users")
+}
+
+model Note {
+  id         String      @id @default(cuid())
+  title      String
+  content    String      @db.Text
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shareLinks ShareLink[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@map("notes")
+}
+
+enum ShareType {
+  ONE_TIME
+  TIME_BASED
+}
+
+enum AccessType {
+  PUBLIC
+  PASSWORD
+}
+
+model ShareLink {
+  id           String     @id @default(cuid())
+  token        String     @unique @default(uuid())
+  noteId       String
+  note         Note       @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  shareType    ShareType
+  accessType   AccessType
+  passwordHash String?
+  expiresAt    DateTime?  // Required if shareType == TIME_BASED
+  revokedAt    DateTime?  // null = active | timestamp = force-revoked
+  usedAt       DateTime?  // null = not used | timestamp = consumed ONE_TIME
+  viewCount    Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@index([token])
+  @@index([token, revokedAt, usedAt])
+
+  @@map("share_links")
+}
