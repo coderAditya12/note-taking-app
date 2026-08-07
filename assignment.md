@@ -125,9 +125,6 @@ Demo video link
 Test credentials
 
 
-
-
-
 Submission Email
 To: jackson@peacockindia.in
 

@@ -2,7 +2,7 @@
   "name": "backend",
   "type": "module",
   "scripts": {
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "watch": "tsc -w",
     "serve": "nodemon --watch dist dist/index.js",
     "dev": "npm run build && concurrently \"tsc -w\" \"nodemon --watch dist dist/index.js\"",

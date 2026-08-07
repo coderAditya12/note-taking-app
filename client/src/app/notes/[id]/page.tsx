@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
+import { useToast } from '@/components/ui/toast';
 import {
   Link as LinkIcon,
   Eye,
@@ -15,6 +16,9 @@ import {
   ShieldAlert,
   Calendar,
   ArrowLeft,
+  Pencil,
+  X,
+  Save,
 } from 'lucide-react';
 
 interface ShareLink {
@@ -41,10 +45,17 @@ export default function NoteDetailPage() {
   const params = useParams();
   const id = params.id as string;
   const router = useRouter();
+  const { toast, confirm } = useToast();
 
   const [note, setNote] = useState<NoteDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // Edit note state
+  const [editMode, setEditMode] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [saving, setSaving] = useState(false);
 
   // Create new share link state
   const [showShareModal, setShowShareModal] = useState(false);
@@ -57,17 +68,22 @@ export default function NoteDetailPage() {
   // Copy tracking
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
-  const fetchNote = async () => {
-    setLoading(true);
-    const { data, error } = await apiFetch<{ note: NoteDetail }>(`/notes/${id}`);
-    setLoading(false);
+  // Min datetime for the picker — current time rounded up to the next minute
+  const getMinDatetime = () => {
+    const now = new Date();
+    now.setSeconds(0, 0);
+    now.setMinutes(now.getMinutes() + 1);
+    return now.toISOString().slice(0, 16);
+  };
 
-    if (error || !data) {
-      setError(error || 'Failed to load note');
+  const fetchNote = useCallback(async () => {
+    const { data, error: fetchErr } = await apiFetch<{ note: NoteDetail }>(`/notes/${id}`);
+    if (fetchErr || !data) {
+      setError(fetchErr || 'Failed to load note');
     } else {
       setNote(data.note);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
@@ -84,34 +100,62 @@ export default function NoteDetailPage() {
         }
       }
     })();
-    return () => {
-      mounted = false;
-    };
+    return () => { mounted = false; };
   }, [id]);
 
+  // ── Fix #3: Re-fetch note when the window regains focus so view counts
+  //    and link statuses stay in sync after a user visits a /share/[token] page.
+  useEffect(() => {
+    const onFocus = () => { if (!editMode) fetchNote(); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [fetchNote, editMode]);
 
+  // ── Fix #2: Inline edit note ──────────────────────────────────────────────
+  const startEdit = () => {
+    if (!note) return;
+    setEditTitle(note.title);
+    setEditContent(note.content);
+    setEditMode(true);
+  };
 
+  const cancelEdit = () => setEditMode(false);
 
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTitle.trim()) { toast('Title cannot be empty.', 'error'); return; }
+    if (!editContent.trim()) { toast('Content cannot be empty.', 'error'); return; }
+    setSaving(true);
+    const { error: saveErr } = await apiFetch(`/notes/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title: editTitle.trim(), content: editContent.trim() }),
+    });
+    setSaving(false);
+    if (saveErr) {
+      toast(saveErr, 'error');
+    } else {
+      toast('Note updated successfully.', 'success');
+      setEditMode(false);
+      fetchNote();
+    }
+  };
+
+  // ── Share link handlers ───────────────────────────────────────────────────
   const handleCreateShare = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreatingShare(true);
 
-    const payload: Record<string, unknown> = {
-      noteId: id,
-      shareType,
-      accessType,
-    };
+    const payload: Record<string, unknown> = { noteId: id, shareType, accessType };
 
     if (shareType === 'TIME_BASED') {
       if (!expiresAt) {
-        alert('Expiration date & time is required for Time-Based share links.');
+        toast('Expiration date & time is required for Time-Based share links.', 'error');
         setCreatingShare(false);
         return;
       }
       payload.expiresAt = new Date(expiresAt).toISOString();
     }
 
-    // No password sent from frontend — backend generates the access key automatically
     const { data, error } = await apiFetch<{ shareLink: ShareLink; accessKey?: string }>(`/share/notes/${id}/share`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -120,40 +164,36 @@ export default function NoteDetailPage() {
     setCreatingShare(false);
 
     if (error || !data) {
-      alert(error || 'Failed to create share link');
+      toast(error || 'Failed to create share link', 'error');
     } else {
-      setNewShareResult({
-        token: data.shareLink.token,
-        accessKey: data.accessKey, // backend-generated, shown once
-      });
+      setNewShareResult({ token: data.shareLink.token, accessKey: data.accessKey });
+      toast('Share link created!', 'success');
       fetchNote();
     }
   };
 
   const handleRevokeShare = async (token: string) => {
-    if (!confirm('Are you sure you want to revoke this share link? Anyone with this link will immediately lose access.')) return;
+    const ok = await confirm('Revoke this share link? Anyone with the link will immediately lose access.');
+    if (!ok) return;
 
-    const { error } = await apiFetch(`/share/${token}/revoke`, {
-      method: 'DELETE',
-    });
-
+    const { error } = await apiFetch(`/share/${token}/revoke`, { method: 'DELETE' });
     if (error) {
-      alert(error);
+      toast(error, 'error');
     } else {
+      toast('Share link revoked.', 'warning');
       fetchNote();
     }
   };
 
   const handleDeleteNote = async () => {
-    if (!confirm('Are you sure you want to delete this note? All associated share links will also be deleted.')) return;
+    const ok = await confirm('Delete this note? All associated share links will also be deleted.');
+    if (!ok) return;
 
-    const { error } = await apiFetch(`/notes/${id}`, {
-      method: 'DELETE',
-    });
-
+    const { error } = await apiFetch(`/notes/${id}`, { method: 'DELETE' });
     if (error) {
-      alert(error);
+      toast(error, 'error');
     } else {
+      toast('Note deleted.', 'success');
       router.push('/');
     }
   };
@@ -202,33 +242,93 @@ export default function NoteDetailPage() {
           <span>Back to Notes</span>
         </button>
 
-        <button
-          onClick={handleDeleteNote}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 text-red-400 rounded-lg text-xs font-medium transition-colors"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-          <span>Delete Note</span>
-        </button>
-      </div>
-
-      {/* Note Content Display */}
-      <div className="glass-panel p-8 rounded-2xl border border-slate-800 space-y-4">
-        <div className="flex items-start justify-between">
-          <h1 className="text-2xl font-bold text-white">{note.title}</h1>
-          <span className="text-xs text-slate-500 flex items-center gap-1 shrink-0 pt-1">
-            <Calendar className="w-3.5 h-3.5" />
-            {new Date(note.createdAt).toLocaleDateString(undefined, {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-            })}
-          </span>
-        </div>
-
-        <div className="p-4 bg-slate-900/90 border border-slate-800/80 rounded-xl text-sm font-mono text-slate-200 whitespace-pre-wrap leading-relaxed">
-          {note.content}
+        <div className="flex items-center gap-2">
+          {!editMode && (
+            <button
+              onClick={startEdit}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/10 border border-indigo-500/20 hover:bg-indigo-500/20 text-indigo-400 rounded-lg text-xs font-medium transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit Note</span>
+            </button>
+          )}
+          <button
+            onClick={handleDeleteNote}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 text-red-400 rounded-lg text-xs font-medium transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete Note</span>
+          </button>
         </div>
       </div>
+
+      {/* ── Fix #2: Note Content — View or Edit ─────────────────────────── */}
+      {editMode ? (
+        <form onSubmit={handleSaveEdit} className="glass-panel p-8 rounded-2xl border border-slate-800 space-y-4">
+          <h2 className="text-base font-semibold text-indigo-300 flex items-center gap-2">
+            <Pencil className="w-4 h-4" /> Editing Note
+          </h2>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Title</label>
+            <input
+              required
+              maxLength={200}
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Content</label>
+            <textarea
+              required
+              maxLength={50000}
+              rows={10}
+              value={editContent}
+              onChange={(e) => setEditContent(e.target.value)}
+              className="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 text-sm font-mono focus:outline-none focus:border-indigo-500 transition-colors resize-none"
+            />
+            <p className="text-right text-[11px] text-slate-500">{editContent.length} / 50,000</p>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={cancelEdit}
+              className="flex items-center gap-1.5 px-4 py-2 text-slate-400 hover:text-white text-xs transition-colors"
+            >
+              <X className="w-3.5 h-3.5" /> Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex items-center gap-1.5 px-5 py-2 gradient-btn text-white text-xs font-medium rounded-lg"
+            >
+              {saving ? (
+                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="glass-panel p-8 rounded-2xl border border-slate-800 space-y-4">
+          <div className="flex items-start justify-between">
+            <h1 className="text-2xl font-bold text-white">{note.title}</h1>
+            <span className="text-xs text-slate-500 flex items-center gap-1 shrink-0 pt-1">
+              <Calendar className="w-3.5 h-3.5" />
+              {new Date(note.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+            </span>
+          </div>
+          <div className="p-4 bg-slate-900/90 border border-slate-800/80 rounded-xl text-sm font-mono text-slate-200 whitespace-pre-wrap leading-relaxed">
+            {note.content}
+          </div>
+        </div>
+      )}
 
       {/* Share Links Manager */}
       <div className="space-y-4">
@@ -242,10 +342,7 @@ export default function NoteDetailPage() {
           </div>
 
           <button
-            onClick={() => {
-              setNewShareResult(null);
-              setShowShareModal(true);
-            }}
+            onClick={() => { setNewShareResult(null); setExpiresAt(''); setShareType('ONE_TIME'); setAccessType('PUBLIC'); setShowShareModal(true); }}
             className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white gradient-btn rounded-xl shadow-md shadow-indigo-500/20"
           >
             <Plus className="w-4 h-4" />
@@ -281,42 +378,30 @@ export default function NoteDetailPage() {
                         /share/{link.token}
                       </span>
 
-                      {/* Badges */}
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
-                          link.shareType === 'ONE_TIME'
-                            ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
-                            : 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                        }`}
-                      >
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+                        link.shareType === 'ONE_TIME'
+                          ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                          : 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                      }`}>
                         {link.shareType === 'ONE_TIME' ? 'ONE TIME' : 'TIME BASED'}
                       </span>
 
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
-                          link.accessType === 'PUBLIC'
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                            : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                        }`}
-                      >
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+                        link.accessType === 'PUBLIC'
+                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                      }`}>
                         {link.accessType}
                       </span>
 
-                      {/* Status Badges */}
                       {isRevoked && (
-                        <span className="text-[10px] font-semibold bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-0.5 rounded">
-                          REVOKED
-                        </span>
+                        <span className="text-[10px] font-semibold bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-0.5 rounded">REVOKED</span>
                       )}
                       {!isRevoked && isUsed && (
-                        <span className="text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded">
-                          USED
-                        </span>
+                        <span className="text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded">USED</span>
                       )}
                       {!isRevoked && !isUsed && isExpired && (
-                        <span className="text-[10px] font-semibold bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-0.5 rounded">
-                          EXPIRED
-                        </span>
+                        <span className="text-[10px] font-semibold bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-0.5 rounded">EXPIRED</span>
                       )}
                     </div>
 
@@ -325,7 +410,6 @@ export default function NoteDetailPage() {
                         <Eye className="w-3 h-3 text-indigo-400" />
                         <span>View Count: <strong className="text-white font-mono">{link.viewCount}</strong></span>
                       </span>
-
                       {link.expiresAt && (
                         <span className="flex items-center gap-1">
                           <Clock className="w-3 h-3 text-purple-400" />
@@ -335,7 +419,6 @@ export default function NoteDetailPage() {
                     </div>
                   </div>
 
-                  {/* Actions */}
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       onClick={() => copyLink(link.token)}
@@ -362,7 +445,7 @@ export default function NoteDetailPage() {
         )}
       </div>
 
-      {/* Modal for creating a new share link */}
+      {/* Modal: Create new share link */}
       {showShareModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="glass-panel p-6 rounded-2xl border border-slate-800 max-w-lg w-full space-y-5 animate-in fade-in zoom-in-95 duration-200">
@@ -371,12 +454,7 @@ export default function NoteDetailPage() {
                 <LinkIcon className="w-5 h-5 text-indigo-400" />
                 <span>Generate Share Link</span>
               </h3>
-              <button
-                onClick={() => setShowShareModal(false)}
-                className="text-slate-400 hover:text-white text-sm"
-              >
-                ✕
-              </button>
+              <button onClick={() => setShowShareModal(false)} className="text-slate-400 hover:text-white text-sm">✕</button>
             </div>
 
             {newShareResult ? (
@@ -406,10 +484,7 @@ export default function NoteDetailPage() {
                 </div>
 
                 <div className="flex justify-end">
-                  <button
-                    onClick={() => setShowShareModal(false)}
-                    className="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs"
-                  >
+                  <button onClick={() => setShowShareModal(false)} className="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs">
                     Close
                   </button>
                 </div>
@@ -418,27 +493,16 @@ export default function NoteDetailPage() {
               <form onSubmit={handleCreateShare} className="space-y-4">
                 {/* Share Type */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                    Share Type
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Share Type</label>
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShareType('ONE_TIME')}
-                      className={`p-2.5 rounded-lg border text-left text-xs ${
-                        shareType === 'ONE_TIME' ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-800 text-slate-400'
-                      }`}
+                    <button type="button" onClick={() => setShareType('ONE_TIME')}
+                      className={`p-2.5 rounded-lg border text-left text-xs ${shareType === 'ONE_TIME' ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-800 text-slate-400'}`}
                     >
                       <div className="font-semibold">One-Time Access</div>
                       <div className="text-[10px] text-slate-500">Expires after 1st view</div>
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShareType('TIME_BASED')}
-                      className={`p-2.5 rounded-lg border text-left text-xs ${
-                        shareType === 'TIME_BASED' ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-800 text-slate-400'
-                      }`}
+                    <button type="button" onClick={() => setShareType('TIME_BASED')}
+                      className={`p-2.5 rounded-lg border text-left text-xs ${shareType === 'TIME_BASED' ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-800 text-slate-400'}`}
                     >
                       <div className="font-semibold">Time-Based</div>
                       <div className="text-[10px] text-slate-500">Expires at specific time</div>
@@ -446,44 +510,33 @@ export default function NoteDetailPage() {
                   </div>
                 </div>
 
+                {/* Fix #4: min attribute prevents past dates */}
                 {shareType === 'TIME_BASED' && (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-                      Expiration Date & Time
-                    </label>
+                    <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Expiration Date & Time</label>
                     <input
                       type="datetime-local"
                       required
+                      min={getMinDatetime()}
                       value={expiresAt}
                       onChange={(e) => setExpiresAt(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                 )}
 
                 {/* Access Type */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                    Access Type
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Access Type</label>
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setAccessType('PUBLIC')}
-                      className={`p-2.5 rounded-lg border text-left text-xs ${
-                        accessType === 'PUBLIC' ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-800 text-slate-400'
-                      }`}
+                    <button type="button" onClick={() => setAccessType('PUBLIC')}
+                      className={`p-2.5 rounded-lg border text-left text-xs ${accessType === 'PUBLIC' ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-800 text-slate-400'}`}
                     >
                       <div className="font-semibold">Public Link</div>
                       <div className="text-[10px] text-slate-500">No password required</div>
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setAccessType('PASSWORD')}
-                      className={`p-2.5 rounded-lg border text-left text-xs ${
-                        accessType === 'PASSWORD' ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-800 text-slate-400'
-                      }`}
+                    <button type="button" onClick={() => setAccessType('PASSWORD')}
+                      className={`p-2.5 rounded-lg border text-left text-xs ${accessType === 'PASSWORD' ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-800 text-slate-400'}`}
                     >
                       <div className="font-semibold">Password Protected</div>
                       <div className="text-[10px] text-slate-500">Server generates access key</div>
@@ -501,18 +554,10 @@ export default function NoteDetailPage() {
                 </div>
 
                 <div className="flex justify-end gap-2 pt-3 border-t border-slate-800 mt-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowShareModal(false)}
-                    className="px-4 py-2 text-slate-400 text-xs hover:text-white transition-colors"
-                  >
+                  <button type="button" onClick={() => setShowShareModal(false)} className="px-4 py-2 text-slate-400 text-xs hover:text-white transition-colors">
                     Cancel
                   </button>
-                  <button
-                    type="submit"
-                    disabled={creatingShare}
-                    className="px-5 py-2 gradient-btn text-white text-xs font-medium rounded-lg"
-                  >
+                  <button type="submit" disabled={creatingShare} className="px-5 py-2 gradient-btn text-white text-xs font-medium rounded-lg">
                     {creatingShare ? 'Generating...' : 'Create Link'}
                   </button>
                 </div>
