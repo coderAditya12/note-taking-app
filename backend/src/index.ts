@@ -11,18 +11,10 @@ import { cors } from 'hono/cors';
 const app = new Hono();
 
 // Enable CORS for frontend client
-const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:3000';
-
 app.use(
   '*',
   cors({
-    origin: (origin) => {
-      // Allow allowedOrigin, localhost, or match frontend domain
-      if (!origin || origin === allowedOrigin || origin.includes('localhost')) {
-        return origin || allowedOrigin;
-      }
-      return allowedOrigin;
-    },
+    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
     credentials: true,
     allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
@@ -46,14 +38,12 @@ app.route('/notes', noteRoutes);
 // Register share routes
 app.route('/share', shareRoutes);
 
-const port = Number(process.env.PORT) || 4000;
-
 serve(
   {
     fetch: app.fetch,
-    port,
+    port: Number(process.env.PORT) || 4000,
   },
   (info) => {
-    console.log(`🚀 Server is running on port ${info.port}`);
+    console.log(`🚀 Server is running on http://localhost:${info.port}`);
   }
 );

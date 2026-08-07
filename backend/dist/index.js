@@ -9,7 +9,7 @@ import { cors } from 'hono/cors';
 const app = new Hono();
 // Enable CORS for frontend client
 app.use('*', cors({
-    origin: (origin) => origin || 'http://localhost:3001',
+    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
     credentials: true,
     allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
@@ -28,7 +28,7 @@ app.route('/notes', noteRoutes);
 app.route('/share', shareRoutes);
 serve({
     fetch: app.fetch,
-    port: 4000,
+    port: Number(process.env.PORT) || 4000,
 }, (info) => {
     console.log(`🚀 Server is running on http://localhost:${info.port}`);
 });
