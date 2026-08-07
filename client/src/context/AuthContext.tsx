@@ -31,9 +31,32 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const { data } = await apiFetch<{ user: User }>('/auth/me');
+        if (mounted) {
+          if (data && data.user) {
+            setUser(data.user);
+          } else {
+            setUser(null);
+          }
+        }
+      } catch {
+        if (mounted) setUser(null);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const refreshUser = async () => {
     try {
-      const { data, error } = await apiFetch<{ user: User }>('/auth/me');
+      const { data } = await apiFetch<{ user: User }>('/auth/me');
       if (data && data.user) {
         setUser(data.user);
       } else {
@@ -45,10 +68,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    refreshUser();
-  }, []);
 
   const login = async (email: string, password: string) => {
     const { data, error } = await apiFetch<{ user: User }>('/auth/login', {

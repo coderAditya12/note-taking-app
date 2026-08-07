@@ -2,15 +2,26 @@
 
 A full-stack, production-grade application for creating notes with expiring, self-destructing, and password-protected share links.
 
-Built with **Next.js**, **Hono.js**, **TypeScript**, **Tailwind CSS**, **Prisma ORM**, **PostgreSQL**, and **Zod**.
+Built with **Next.js**, **Hono.js**, **TypeScript**, **Tailwind CSS**, **shadcn/ui**, **Prisma ORM**, **PostgreSQL**, and **Zod**.
 
 ---
 
-## 🌟 Live Demo & Video Highlights
+## 📌 Submission Deliverables & Links
 
-- **Frontend Application**: `http://localhost:3001` (Next.js App Router)
-- **Backend REST API**: `http://localhost:3000` (Hono.js Node.js Server)
-- **Automated Test Suite**: 91 passing test cases (`bash test-api.sh` in `/backend`)
+- **Live Demo URL**: `https://your-app-demo.vercel.app` *(Replace with deployed URL)*
+- **GitHub Repository**: `https://github.com/coderAditya12/note-taking-app`
+- **Demo Video**: `https://loom.com/share/your-demo-video-id` *(Replace with Loom/YouTube link)*
+- **Test Credentials**:
+  - **Email**: `testuser@example.com`
+  - **Password**: `Password123!`
+
+---
+
+## 🌟 Local Development Services
+
+- **Frontend Application**: `http://localhost:3001` (Next.js App Router + shadcn/ui)
+- **Backend REST API**: `http://localhost:4000` (Hono.js Node.js Server)
+- **Automated Test Suite**: Automated integration test suite (`bash test-api.sh` in `/backend`)
 
 ---
 
@@ -32,7 +43,7 @@ Built with **Next.js**, **Hono.js**, **TypeScript**, **Tailwind CSS**, **Prisma 
     - `TIME_BASED`: Remains accessible until the selected expiration timestamp.
   - **Access Types**:
     - `PUBLIC`: Accessible directly without credentials.
-    - `PASSWORD`: Locked behind an 8-character access key hashed with `bcrypt`.
+    - `PASSWORD`: Locked behind an 8-character cryptographically secure access key (`crypto.randomInt()`) hashed with `bcrypt`.
   - **Manual Revocation**: Note owners can instantly force-revoke links at any time (`DELETE /share/:token/revoke`).
   - **Atomic View Counter**: Accurately tracks successful views while ignoring invalid password attempts or expired access.
 
@@ -82,13 +93,13 @@ npm install
 # Configure environment variables in backend/.env
 # DATABASE_URL="postgresql://user:pass@host/dbname?sslmode=require"
 # JWT_SECRET="your-super-secret-jwt-key"
-# PORT=3000
+# PORT=4000
 
 # Push database schema & generate Prisma client
 npx prisma db push
 npx prisma generate
 
-# Start backend development server (Port 3000)
+# Start backend development server (Port 4000)
 npm run dev
 ```
 

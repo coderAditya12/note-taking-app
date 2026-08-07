@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import {
-  FileText,
   Link as LinkIcon,
   Eye,
   Trash2,
@@ -13,10 +12,8 @@ import {
   Plus,
   Key,
   Clock,
-  Sparkles,
   ShieldAlert,
   Calendar,
-  AlertCircle,
   ArrowLeft,
 } from 'lucide-react';
 
@@ -54,9 +51,8 @@ export default function NoteDetailPage() {
   const [shareType, setShareType] = useState<'ONE_TIME' | 'TIME_BASED'>('ONE_TIME');
   const [accessType, setAccessType] = useState<'PUBLIC' | 'PASSWORD'>('PUBLIC');
   const [expiresAt, setExpiresAt] = useState('');
-  const [customPassword, setCustomPassword] = useState('');
   const [creatingShare, setCreatingShare] = useState(false);
-  const [newShareResult, setNewShareResult] = useState<{ token: string; passwordKey?: string } | null>(null);
+  const [newShareResult, setNewShareResult] = useState<{ token: string; accessKey?: string } | null>(null);
 
   // Copy tracking
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
@@ -74,22 +70,33 @@ export default function NoteDetailPage() {
   };
 
   useEffect(() => {
-    if (id) fetchNote();
+    if (!id) return;
+    let mounted = true;
+    (async () => {
+      setLoading(true);
+      const { data, error: fetchErr } = await apiFetch<{ note: NoteDetail }>(`/notes/${id}`);
+      if (mounted) {
+        setLoading(false);
+        if (fetchErr || !data) {
+          setError(fetchErr || 'Failed to load note');
+        } else {
+          setNote(data.note);
+        }
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
   }, [id]);
 
-  const generateRandomKey = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let p1 = '', p2 = '';
-    for (let i = 0; i < 4; i++) p1 += chars.charAt(Math.floor(Math.random() * chars.length));
-    for (let i = 0; i < 4; i++) p2 += chars.charAt(Math.floor(Math.random() * chars.length));
-    setCustomPassword(`${p1}-${p2}`);
-  };
+
+
 
   const handleCreateShare = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreatingShare(true);
 
-    const payload: any = {
+    const payload: Record<string, unknown> = {
       noteId: id,
       shareType,
       accessType,
@@ -104,11 +111,8 @@ export default function NoteDetailPage() {
       payload.expiresAt = new Date(expiresAt).toISOString();
     }
 
-    if (accessType === 'PASSWORD') {
-      payload.password = customPassword || 'AGLC-4UD6';
-    }
-
-    const { data, error } = await apiFetch<{ shareLink: ShareLink; passwordKey?: string }>('/share/create', {
+    // No password sent from frontend — backend generates the access key automatically
+    const { data, error } = await apiFetch<{ shareLink: ShareLink; accessKey?: string }>(`/share/notes/${id}/share`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -120,9 +124,9 @@ export default function NoteDetailPage() {
     } else {
       setNewShareResult({
         token: data.shareLink.token,
-        passwordKey: data.passwordKey,
+        accessKey: data.accessKey, // backend-generated, shown once
       });
-      fetchNote(); // Refresh list
+      fetchNote();
     }
   };
 
@@ -393,9 +397,10 @@ export default function NoteDetailPage() {
                       Copy
                     </button>
                   </div>
-                  {newShareResult.passwordKey && (
-                    <div className="text-xs text-amber-400 pt-1 font-mono">
-                      Password / Access Key: <strong>{newShareResult.passwordKey}</strong>
+                  {newShareResult.accessKey && (
+                    <div className="mt-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+                      <div className="text-[11px] text-amber-400 font-semibold mb-1">⚠️ Access Key — Save this now, shown only once!</div>
+                      <div className="text-sm text-amber-300 font-mono font-bold text-center">{newShareResult.accessKey}</div>
                     </div>
                   )}
                 </div>
@@ -475,49 +480,31 @@ export default function NoteDetailPage() {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setAccessType('PASSWORD');
-                        if (!customPassword) generateRandomKey();
-                      }}
+                      onClick={() => setAccessType('PASSWORD')}
                       className={`p-2.5 rounded-lg border text-left text-xs ${
                         accessType === 'PASSWORD' ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-800 text-slate-400'
                       }`}
                     >
                       <div className="font-semibold">Password Protected</div>
-                      <div className="text-[10px] text-slate-500">Requires access key</div>
+                      <div className="text-[10px] text-slate-500">Server generates access key</div>
                     </button>
                   </div>
+
+                  {accessType === 'PASSWORD' && (
+                    <div className="flex items-start gap-2 p-2.5 bg-amber-500/5 border border-amber-500/20 rounded-lg mt-2">
+                      <Key className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                      <p className="text-[11px] text-amber-300/80">
+                        A secure key is <strong>auto-generated by the server</strong>. It will be shown once after creation.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                {accessType === 'PASSWORD' && (
-                  <div>
-                    <div className="flex justify-between items-center mb-1">
-                      <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                        Access Key
-                      </label>
-                      <button
-                        type="button"
-                        onClick={generateRandomKey}
-                        className="text-[11px] text-indigo-400 hover:text-indigo-300"
-                      >
-                        Generate Key
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      value={customPassword}
-                      onChange={(e) => setCustomPassword(e.target.value)}
-                      placeholder="e.g. AGLC-4UD6"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-amber-400"
-                    />
-                  </div>
-                )}
-
-                <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-800 mt-4">
                   <button
                     type="button"
                     onClick={() => setShowShareModal(false)}
-                    className="px-4 py-2 text-slate-400 text-xs"
+                    className="px-4 py-2 text-slate-400 text-xs hover:text-white transition-colors"
                   >
                     Cancel
                   </button>

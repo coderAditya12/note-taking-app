@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { ShieldCheck, Plus, LogOut, User, KeyRound, FileText } from 'lucide-react';
+import { ShieldCheck, Plus, LogOut, User } from 'lucide-react';
 
 export const Navbar = () => {
   const { user, logout, loading } = useAuth();

@@ -33,10 +33,17 @@ export const consumeOneTimeLink = async (token) => {
         },
     });
 };
-// Increment view count for TIME_BASED links
+// Increment view count for TIME_BASED links (with safety guards)
 export const incrementViewCount = async (token) => {
     return prisma.shareLink.updateMany({
-        where: { token },
+        where: {
+            token,
+            revokedAt: null,
+            OR: [
+                { expiresAt: null },
+                { expiresAt: { gt: new Date() } }
+            ]
+        },
         data: {
             viewCount: { increment: 1 },
         },

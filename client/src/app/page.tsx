@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import {
@@ -13,7 +12,6 @@ import {
   Calendar,
   ChevronRight,
   ShieldCheck,
-  Eye,
   Clock,
   Sparkles,
 } from 'lucide-react';
@@ -28,7 +26,6 @@ interface NoteItem {
 
 export default function HomePage() {
   const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
 
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,20 +33,6 @@ export default function HomePage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-
-  const fetchInitialNotes = async () => {
-    setLoading(true);
-    const { data } = await apiFetch<{ notes: NoteItem[]; nextCursor: string | null; hasMore: boolean }>(
-      '/notes/all?limit=6'
-    );
-    setLoading(false);
-
-    if (data) {
-      setNotes(data.notes || []);
-      setNextCursor(data.nextCursor);
-      setHasMore(data.hasMore);
-    }
-  };
 
   const loadMoreNotes = async () => {
     if (!nextCursor || loadingMore) return;
@@ -68,13 +51,35 @@ export default function HomePage() {
   };
 
   useEffect(() => {
-    if (!authLoading) {
-      if (user) {
-        fetchInitialNotes();
-      } else {
-        setLoading(false);
-      }
+    let mounted = true;
+    if (authLoading) return;
+
+    if (!user) {
+      queueMicrotask(() => {
+        if (mounted) setLoading(false);
+      });
+      return;
     }
+
+    const loadNotes = async () => {
+      const { data } = await apiFetch<{ notes: NoteItem[]; nextCursor: string | null; hasMore: boolean }>(
+        '/notes/all?limit=6'
+      );
+      if (mounted) {
+        setLoading(false);
+        if (data) {
+          setNotes(data.notes || []);
+          setNextCursor(data.nextCursor);
+          setHasMore(data.hasMore);
+        }
+      }
+    };
+
+    loadNotes();
+
+    return () => {
+      mounted = false;
+    };
   }, [user, authLoading]);
 
   // Filter notes by search query

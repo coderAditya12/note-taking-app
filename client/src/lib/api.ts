@@ -1,6 +1,6 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
-export async function apiFetch<T = any>(
+export async function apiFetch<T = unknown>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<{ data: T | null; error: string | null; status: number }> {
@@ -25,8 +25,7 @@ export async function apiFetch<T = any>(
     }
 
     return { data, error: null, status: res.status };
-  } catch (err: any) {
-    console.error('API Fetch error:', err);
+  } catch {
     return {
       data: null,
       error: 'Unable to connect to the server. Please check your connection.',

@@ -131,6 +131,7 @@ export const getSharedNoteController = async (c: Context) => {
                     content: shareLink.note.content,
                     createdAt: shareLink.note.createdAt,
                 },
+                viewCount: shareLink.viewCount + 1,
             },
             200
         );
@@ -199,6 +200,7 @@ export const unlockSharedNoteController = async (c: Context) => {
                     content: shareLink.note.content,
                     createdAt: shareLink.note.createdAt,
                 },
+                viewCount: shareLink.viewCount + 1,
             },
             200
         );
