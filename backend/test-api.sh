@@ -4,7 +4,7 @@
 # 🧪 Automated API Test Suite — Secure Note Sharing Backend
 # =============================================================
 
-BASE_URL="http://localhost:3000"
+BASE_URL="http://localhost:4000"
 PASS=0
 FAIL=0
 COOKIE_JAR="/tmp/test_cookies_a.txt"
@@ -220,6 +220,7 @@ STATUS=$(get "$BASE_URL/notes/all" "$COOKIE_JAR")
 run_test "GET /notes/all — authenticated" 200 "$STATUS"
 
 # 2.8b GET all notes with cursor-based pagination
+
 RESP_PAGED=$(get_with_body "$BASE_URL/notes/all?limit=1" "$COOKIE_JAR")
 HAS_MORE=$(echo "$RESP_PAGED" | grep -o '"hasMore":true' | wc -l | tr -d ' ')
 NEXT_CURSOR=$(echo "$RESP_PAGED" | grep -o '"nextCursor":"[^"]*"' | head -1 | cut -d'"' -f4)
