@@ -61,11 +61,11 @@ vectorless_rag/
 ├── backend/            # Hono.js RESTful API & Prisma ORM
 │   ├── prisma/         # PostgreSQL Schema definition
 │   ├── src/
-│   │   ├── controllers/# Business logic & HTTP handlers
-│   │   ├── middleware/ # Multi-tiered rate limiters & Auth checks
-│   │   ├── models/     # Prisma database queries (Cursor pagination)
-│   │   └── routes/     # Route definitions
-│   └── test-api.sh     # 91 automated end-to-end integration tests
+│     ├── controllers/# Business logic & HTTP handlers
+│     ├── middleware/ # Multi-tiered rate limiters & Auth checks
+│     ├── models/     # Prisma database queries (Cursor pagination)
+│     └── routes/     # Route definitions
+│   
 │
 └── client/             # Next.js 16 (App Router) Frontend
     ├── src/
