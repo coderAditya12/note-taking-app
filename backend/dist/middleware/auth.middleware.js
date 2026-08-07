@@ -17,7 +17,7 @@ export const authMiddleware = async (c, next) => {
         await next();
     }
     catch (error) {
-        console.error('JWT Verification Error:', error);
+        console.warn(`[Auth] JWT Verification failed: ${error?.message || error}`);
         return c.json({ error: 'Invalid or expired token' }, 401);
     }
 };
