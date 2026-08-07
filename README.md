@@ -222,18 +222,3 @@ To scale to 1 million concurrent hits:
 3. **High-Entropy Keys**: Dynamic access keys contain 8 random uppercase alphanumeric characters (giving $32^8 \approx 1.09 \times 10^{12}$ combinations).
 
 ---
-
-## 🧪 Testing
-
-To run the full 91-test automated end-to-end integration test suite:
-
-```bash
-cd backend
-bash test-api.sh
-```
-
----
-
-## 📄 License
-
-MIT License. Developed for MERN/PERN Stack Developer POC.
